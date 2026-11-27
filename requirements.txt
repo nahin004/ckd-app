@@ -7,9 +7,6 @@ pandas
 numpy
 pillow
 joblib
-# IMPORTANT: use the SAME versions you trained with, or the .pkl may not load.
-# In your Colab/Kaggle training notebook run:
-#   import sklearn, xgboost; print(sklearn.__version__, xgboost.__version__)
-# and write them here, e.g.  scikit-learn==1.6.1   xgboost==3.0.2
-scikit-learn
-xgboost
+# Same versions as the training notebook (needed to load the .pkl model)
+scikit-learn==1.6.1
+xgboost==3.4.1
