@@ -34,23 +34,30 @@ CT_RESULTS = {  # by model name stored in the .pt file
     "efficientnet_b0": {"accuracy": 0.9973, "macro_f1": 0.9964, "test_images": 1830},
     "convnext_tiny": {"accuracy": 0.9989, "macro_f1": 0.9984, "test_images": 1830},
 }
-TAB_MODEL = os.path.join(HERE, "models", "best_ckd_xgb_pipeline.pkl")
+MODEL_DIRS = [os.path.join(HERE, "models"), HERE]   # models/ folder, or next to app.py
+
+
+def find_file(names, ext):
+    """First of `names` found in models/ or next to app.py; else any file with `ext`."""
+    for d in MODEL_DIRS:
+        for n in names:
+            if os.path.exists(os.path.join(d, n)):
+                return os.path.join(d, n)
+    for d in MODEL_DIRS:
+        others = sorted(f for f in os.listdir(d) if f.endswith(ext)) if os.path.isdir(d) else []
+        if others:
+            return os.path.join(d, others[0])
+    return None
+
+
+TAB_MODEL = find_file(["best_ckd_xgb_pipeline.pkl"], ".pkl")
 # CT model: the first of these that exists (any .pt from the training scripts works,
 # the file itself says which network it is)
 CT_CANDIDATES = ["kidney_ct_efficientnet_b0.pt", "kidney_ct_convnext_tiny.pt",
                  "best_kidney_ct_cnn.pt"]
 
 
-def find_ct_model():
-    folder = os.path.join(HERE, "models")
-    for name in CT_CANDIDATES:
-        if os.path.exists(os.path.join(folder, name)):
-            return os.path.join(folder, name)
-    others = sorted(f for f in os.listdir(folder) if f.endswith(".pt")) if os.path.isdir(folder) else []
-    return os.path.join(folder, others[0]) if others else None
-
-
-CT_MODEL = find_ct_model()
+CT_MODEL = find_file(CT_CANDIDATES, ".pt")
 
 st.set_page_config(page_title="Kidney health checker", page_icon="🩺", layout="wide")
 
@@ -76,7 +83,7 @@ FEATURE_INFO = {
 # ------------------------------------------------------------
 @st.cache_resource
 def load_tabular():
-    if not os.path.exists(TAB_MODEL):
+    if TAB_MODEL is None:
         return None
     return joblib.load(TAB_MODEL)
 
@@ -345,8 +352,8 @@ tab1, tab2, tab3 = st.tabs(["Clinical data", "CT image", "About"])
 with tab1:
     bundle = load_tabular()
     if bundle is None:
-        st.warning(f"Model file not found: `models/{os.path.basename(TAB_MODEL)}`. "
-                   "Put the .pkl from the XGBoost script in the `models` folder.")
+        st.warning("Clinical model not found. Put best_ckd_xgb_pipeline.pkl next to app.py "
+                   "(or in a `models` folder).")
     else:
         st.write("Enter the values you have. Leave a field empty if you don't know it.")
         values = {}
