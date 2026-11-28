@@ -319,12 +319,12 @@ def value_flags(v):
                             "CKD; get it checked."))
     dia = v.get("_diastolic")
     bp_txt = f"{bp:g}/{dia:g}" if (bp is not None and dia is not None) else (f"{bp:g}" if bp else "")
-    # Categories from the ISH 2020 hypertension guideline (normal < 130/85,
-    # high-normal 130-139/85-89, hypertension >= 140/90). 130/80 counts as normal here.
+    # Categories from the ISH 2020 hypertension guideline:
+    # normal < 130/85, high-normal 130-139/85-89, hypertension >= 140/90.
     if bp is not None and (bp >= 140 or (dia is not None and dia >= 90)):
         out.append(("warn", f"Blood pressure {bp_txt} mmHg is high (hypertension). Get it checked "
                             "and treated; your doctor will set your target."))
-    elif bp is not None and (bp > 130 or (dia is not None and dia >= 85)):
+    elif bp is not None and (bp >= 130 or (dia is not None and dia >= 85)):
         out.append(("info", f"Blood pressure {bp_txt} mmHg is high-normal. Less salt and more "
                             "exercise help; recheck it."))
     elif bp is not None:
@@ -401,9 +401,11 @@ with tab1:
                 full = f"{label} ({unit})" if unit else label
                 with cols[i % 2]:
                     if f == "blood_pressure":
-                        txt = st.text_input(full, placeholder="e.g. 130/80 (or just 130)", key=f"in_{f}",
-                                            help="Top/bottom number. The model uses the top "
-                                                 "(systolic) number.")
+                        txt = st.text_input(full, placeholder="e.g. 120/80 · normal: below 130/85",
+                                            key=f"in_{f}",
+                                            help="Normal: below 130/85 mmHg. High-normal: 130–139 / "
+                                                 "85–89. High: 140/90 or more (ISH 2020). Write it as "
+                                                 "top/bottom, e.g. 120/80; the model uses the top number.")
                         values[f], values["_diastolic"], bp_error = parse_bp(txt)
                     elif isinstance(kind, dict):
                         choice = st.selectbox(full, list(kind.keys()), key=f"in_{f}", help=hint or None)
