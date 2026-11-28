@@ -6,5 +6,6 @@ pandas
 numpy
 pillow
 joblib
-scikit-learn==1.6.1
+scikit-learn==1.6.1; python_version < "3.14"
+scikit-learn>=1.7.2; python_version >= "3.14"
 xgboost==3.4.1
