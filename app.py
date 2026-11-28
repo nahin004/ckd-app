@@ -375,6 +375,54 @@ def show_list(items):
     st.markdown("\n".join(f"- {t}" for t in items))
 
 
+ENTER_NAV_JS = """
+<script>
+(function () {
+  if (window.__ckdEnterNav) return;          // add the listener only once
+  window.__ckdEnterNav = true;
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || e.isComposing) return;
+    const t = e.target;
+    if (!(t instanceof HTMLInputElement)) return;
+    const form = t.closest('[data-testid="stForm"]');
+    if (!form) return;
+    // an open dropdown: let Enter pick the option first
+    if (t.getAttribute("role") === "combobox" && t.getAttribute("aria-expanded") === "true") return;
+    e.preventDefault();
+    e.stopPropagation();
+    const fields = Array.from(form.querySelectorAll("input")).filter(
+      (el) => !el.disabled && el.type !== "hidden" && el.offsetParent !== null);
+    // order as seen on screen: row by row, left to right
+    fields.sort((a, b) => {
+      const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      return Math.abs(ra.top - rb.top) > 10 ? ra.top - rb.top : ra.left - rb.left;
+    });
+    const i = fields.indexOf(t);
+    t.blur();                                 // saves the value just typed
+    if (i >= 0 && i < fields.length - 1) {
+      const next = fields[i + 1];
+      next.focus();
+      if (next.select && next.getAttribute("role") !== "combobox") next.select();
+    } else {                                  // last field: press the button
+      const btns = form.querySelectorAll("button");
+      const btn = form.querySelector('[data-testid="stFormSubmitButton"] button, button[kind$="FormSubmit"]')
+                  || btns[btns.length - 1];
+      if (btn) setTimeout(() => btn.click(), 200);
+    }
+  }, true);
+})();
+</script>
+"""
+
+
+def enter_moves_to_next_field():
+    """Enter = go to the next box; Enter in the last box = Check CKD risk."""
+    try:
+        st.html(ENTER_NAV_JS, unsafe_allow_javascript=True)
+    except TypeError:            # older Streamlit without this option: skip quietly
+        pass
+
+
 # ============================================================
 # Page
 # ============================================================
@@ -394,7 +442,7 @@ with tab1:
         values = {}
         feats = list(bundle["features"])
         bp_error = None
-        with st.form("clinical_form", border=False):
+        with st.form("clinical_form", border=False, enter_to_submit=False):
             cols = st.columns(2)
             for i, f in enumerate(feats):
                 label, unit, hint, kind = FEATURE_INFO.get(f, (f.replace("_", " ").capitalize(), "", "", "number"))
@@ -415,6 +463,7 @@ with tab1:
                                             placeholder="unknown", key=f"in_{f}", help=hint or None)
                         values[f] = v
             submitted = st.form_submit_button("Check CKD risk", type="primary")
+        enter_moves_to_next_field()
         given = sum(values.get(f) is not None for f in feats)
         if submitted:
             if bp_error:
