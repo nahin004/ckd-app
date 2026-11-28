@@ -319,12 +319,16 @@ def value_flags(v):
                             "CKD; get it checked."))
     dia = v.get("_diastolic")
     bp_txt = f"{bp:g}/{dia:g}" if (bp is not None and dia is not None) else (f"{bp:g}" if bp else "")
+    # Categories from the ISH 2020 hypertension guideline (normal < 130/85,
+    # high-normal 130-139/85-89, hypertension >= 140/90). 130/80 counts as normal here.
     if bp is not None and (bp >= 140 or (dia is not None and dia >= 90)):
-        out.append(("warn", f"Blood pressure {bp_txt} mmHg is high. Get it checked and treated; "
-                            "your doctor will set your target."))
-    elif bp is not None and (bp >= 130 or (dia is not None and dia >= 80)):
-        out.append(("info", f"Blood pressure {bp_txt} mmHg is above normal. Less salt and more "
+        out.append(("warn", f"Blood pressure {bp_txt} mmHg is high (hypertension). Get it checked "
+                            "and treated; your doctor will set your target."))
+    elif bp is not None and (bp > 130 or (dia is not None and dia >= 85)):
+        out.append(("info", f"Blood pressure {bp_txt} mmHg is high-normal. Less salt and more "
                             "exercise help; recheck it."))
+    elif bp is not None:
+        out.append(("ok", f"Blood pressure {bp_txt} mmHg is in the normal range."))
     if bs is not None and bs >= 126:
         out.append(("warn", f"Blood sugar {bs:g} mg/dL is in the diabetes range if this was a "
                             "fasting test. Diabetes is a leading cause of CKD; see a doctor."))
@@ -439,7 +443,7 @@ with tab1:
                 if flags:
                     st.markdown("**Your values**")
                     for kind, text in flags:
-                        (st.warning if kind == "warn" else st.info)(text)
+                        {"warn": st.warning, "ok": st.success}.get(kind, st.info)(text)
                 st.markdown(f"**Next steps ({level.lower()} risk)**")
                 show_list(todo)
                 st.markdown(f"**Rules to follow every day ({level.lower()} risk)**")
