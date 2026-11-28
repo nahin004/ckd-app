@@ -1,0 +1,12 @@
+# CPU-only PyTorch, direct wheel links (for Python 3.12 on Streamlit Cloud).
+# In Streamlit Cloud choose Python 3.12 under "Advanced settings" when deploying.
+torch @ https://download.pytorch.org/whl/cpu/torch-2.5.1%2Bcpu-cp312-cp312-linux_x86_64.whl
+torchvision @ https://download.pytorch.org/whl/cpu/torchvision-0.20.1%2Bcpu-cp312-cp312-linux_x86_64.whl
+streamlit>=1.50
+pandas
+numpy
+pillow
+joblib
+# Same versions as the training notebook (needed to load the .pkl model)
+scikit-learn==1.6.1
+xgboost==3.4.1
