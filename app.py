@@ -65,11 +65,14 @@ st.set_page_config(page_title="Kidney health checker", page_icon="🩺", layout=
 # Clinical features: labels, units, help (names = training names)
 # ------------------------------------------------------------
 FEATURE_INFO = {
-    "serum_creatinine": ("Serum creatinine", "mg/dL", "Normal ≈ 0.6–1.2", "number"),
+    "serum_creatinine": ("Serum creatinine", "mg/dL", "Normal ≈ 0.6–1.2 mg/dL. A value in µmol/L "
+                         "(e.g. 88) is converted automatically.", "number"),
     "blood_pressure": ("Blood pressure", "mmHg", "As recorded in the report", "number"),
     "albumin": ("Albumin", "", "", "number"),
-    "blood_sugar": ("Blood sugar (glucose)", "mg/dL", "Fasting ≈ 70–100", "number"),
-    "hemoglobin": ("Hemoglobin", "g/dL", "Normal ≈ 12–17", "number"),
+    "blood_sugar": ("Blood sugar (glucose)", "mmol/L", "Fasting normal ≈ 3.9–5.6 mmol/L. "
+                    "A value in mg/dL (e.g. 97) is also accepted.", "number"),
+    "hemoglobin": ("Hemoglobin", "g/dL", "Normal ≈ 12–17 g/dL. A value in g/L (e.g. 135) "
+                   "is converted automatically.", "number"),
     "blood_urea": ("Blood urea / BUN", "mg/dL", "Normal BUN ≈ 7–20", "number"),
     "smoking": ("Smoking", "", "", {"Unknown": None, "No": 0, "Yes (current or former)": 1}),
     "alcohol_consumption": ("Alcohol consumption", "", "0 = none, higher = more", "number"),
@@ -306,6 +309,34 @@ def parse_bp(text):
     return sys_, dia, None
 
 
+UNIT_FIXES = [  # (feature, looks-like test, convert, message)
+    ("serum_creatinine", lambda x: x > 20, lambda x: x / 88.4,
+     "Serum creatinine {old:g} looks like µmol/L, so it was read as {new:.2f} mg/dL."),
+    ("hemoglobin", lambda x: x > 25, lambda x: x / 10.0,
+     "Hemoglobin {old:g} looks like g/L, so it was read as {new:.1f} g/dL."),
+]
+
+
+def fix_units(values):
+    """Convert values that were clearly typed in another common unit. Returns messages."""
+    notes = []
+    # Blood sugar is typed in mmol/L (as on Bangladeshi reports) but the model
+    # learned mg/dL: convert x18. A number of 35 or more is already mg/dL.
+    bs = values.get("blood_sugar")
+    if bs is not None:
+        if bs < 35:
+            values["blood_sugar"] = bs * 18.0
+        else:
+            notes.append(f"Blood sugar {bs:g} looks like mg/dL "
+                         f"(= {bs / 18:.1f} mmol/L), so it was used as mg/dL.")
+    for f, looks, conv, msg in UNIT_FIXES:
+        v = values.get(f)
+        if v is not None and looks(v):
+            values[f] = conv(v)
+            notes.append(msg.format(old=v, new=values[f]))
+    return notes
+
+
 def value_flags(v):
     """Plain-language notes for values outside typical adult ranges (only values entered)."""
     out = []
@@ -329,11 +360,12 @@ def value_flags(v):
                             "exercise help; recheck it."))
     elif bp is not None:
         out.append(("ok", f"Blood pressure {bp_txt} mmHg is in the normal range."))
+    # bs is in mg/dL here; show it in mmol/L (fasting: >= 7.0 diabetes, 5.6-6.9 pre-diabetes)
     if bs is not None and bs >= 126:
-        out.append(("warn", f"Blood sugar {bs:g} mg/dL is in the diabetes range if this was a "
-                            "fasting test. Diabetes is a leading cause of CKD; see a doctor."))
+        out.append(("warn", f"Blood sugar {bs / 18:.1f} mmol/L is in the diabetes range if this "
+                            "was a fasting test. Diabetes is a leading cause of CKD; see a doctor."))
     elif bs is not None and bs >= 100:
-        out.append(("info", f"Blood sugar {bs:g} mg/dL is in the pre-diabetes range if fasting."))
+        out.append(("info", f"Blood sugar {bs / 18:.1f} mmol/L is in the pre-diabetes range if fasting."))
     if bu is not None and bu > 20:
         out.append(("info", f"Blood urea/BUN {bu:g} mg/dL is above the usual BUN range (about "
                             "7–20). It can rise with kidney problems or dehydration."))
@@ -464,6 +496,7 @@ with tab1:
                         values[f] = v
             submitted = st.form_submit_button("Check CKD risk", type="primary")
         enter_moves_to_next_field()
+        unit_notes = fix_units(values)
         given = sum(values.get(f) is not None for f in feats)
         if submitted:
             if bp_error:
@@ -476,10 +509,15 @@ with tab1:
                 band = next(bd for bd in RISK_BANDS if prob < bd[0])
                 _, level, colour, todo, rules = band
                 m1, m2 = st.columns(2)
-                m1.metric("CKD risk", pct(prob))
+                for note in unit_notes:
+                    st.info(note)
+                m1.metric("Risk score", pct(prob))
                 m2.markdown(f"**Risk level**  \n:{colour}-background[ {level} risk ]")
                 st.progress(prob)
-                st.caption("Low < 30% · Medium 30–70% · High ≥ 70%")
+                st.caption("Low < 30% · Medium 30–70% · High ≥ 70%. This is a screening score from "
+                           "the model, not the chance that you have CKD. Only blood and urine tests "
+                           "(eGFR and urine albumin) can confirm CKD, so a high score means "
+                           "'get tested', not 'you have CKD'.")
                 if given < len(feats) / 2:
                     st.info(f"Only {given} of {len(feats)} values given, so this estimate is less reliable.")
                 if reasons is not None:
@@ -609,6 +647,9 @@ with tab3:
         "hospitals, scanners or countries may be lower.",
         "The clinical model gives a risk estimate, not a diagnosis. CKD is diagnosed by "
         "eGFR and urine albumin tests repeated over 3 months.",
+        "The score is not a calibrated probability: it was learned from datasets with many "
+        "CKD patients (in one of them about 9 in 10), so it can come out very high even "
+        "when most values are normal.",
         "The CT model looks at one slice at a time; a radiologist reads the whole scan.",
         "The advice shown is general (based on the KDIGO 2024 CKD guideline) and does not "
         "replace a doctor.",
